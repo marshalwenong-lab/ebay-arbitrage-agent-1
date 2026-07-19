@@ -1,0 +1,48 @@
+const axios = require('axios');
+const config = require('../config');
+
+/**
+ * Fetches clearance / rollback items from Walmart's official API.
+ * Requires WALMART_API_KEY (developer.walmart.com - Affiliate/Open API).
+ *
+ * NOTE: Walmart's API surface changes over time and access tiers vary
+ * (some clearance/rollback endpoints require an approved affiliate account).
+ * Adjust the endpoint/query below to whatever tier your API key grants,
+ * or swap in whatever legitimate clearance feed you have access to -
+ * as long as it returns objects shaped like the ones below.
+ */
+async function fetchClearanceItems({ category = null } = {}) {
+  if (!config.walmart.apiKey) {
+    console.warn('[walmartSource] WALMART_API_KEY not set, skipping.');
+    return [];
+  }
+
+  try {
+    const res = await axios.get('https://developer.api.walmart.com/api-proxy/service/affil/product/v2/search', {
+      params: {
+        query: category || 'clearance',
+        facet: 'special_offer:clearance',
+        format: 'json',
+      },
+      headers: {
+        'WM_SEC.ACCESS_TOKEN': config.walmart.apiKey,
+      },
+    });
+
+    const items = res.data?.items || [];
+    return items.map((item) => ({
+      source: 'walmart',
+      sku: String(item.itemId),
+      title: item.name,
+      clearancePrice: item.salePrice,
+      msrp: item.msrp,
+      productUrl: item.productUrl,
+      imageUrl: item.thumbnailImage,
+    }));
+  } catch (err) {
+    console.error('[walmartSource] fetch failed:', err.response?.data || err.message);
+    return [];
+  }
+}
+
+module.exports = { fetchClearanceItems };
